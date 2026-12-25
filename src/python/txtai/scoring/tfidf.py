@@ -134,8 +134,8 @@ class TFIDF(Scoring):
 
             # Compute IDF scores. This runs on every upsert and delete, so update the shared idf dict in bulk
             # instead of with a Python loop over the whole vocabulary.
-            idfs = self.computeidf(np.fromiter(self.docfreq.values(), dtype=np.int64, count=len(self.docfreq)))
-            self.idf.update(zip(self.docfreq, idfs.tolist()))
+            idfs = self.computeidf(np.array(list(self.docfreq.values())))
+            self.idf.update(zip(self.docfreq, np.asarray(idfs, dtype=np.float64).tolist()))
 
             # Average IDF score per token
             self.avgidf = float(np.mean(idfs))
@@ -197,6 +197,9 @@ class TFIDF(Scoring):
         return None
 
     def batchsearch(self, queries, limit=3, threads=True):
+        # Queries can be any iterable, they are counted below
+        queries = list(queries)
+
         # Calculate number of threads using a thread per 25k records in index, with no more threads than queries
         threads = math.ceil(self.count() / 25000) if isinstance(threads, bool) and threads else int(threads)
         threads = min(max(threads, 1), os.cpu_count(), max(len(queries), 1))
