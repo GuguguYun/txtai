@@ -132,10 +132,10 @@ class TFIDF(Scoring):
             # Calculate average document length in tokens
             self.avgdl = self.tokens / self.total
 
-            # Compute IDF scores
-            idfs = self.computeidf(np.array(list(self.docfreq.values())))
-            for x, word in enumerate(self.docfreq):
-                self.idf[word] = float(idfs[x])
+            # Compute IDF scores. This runs on every upsert and delete, so update the shared idf dict in bulk
+            # instead of with a Python loop over the whole vocabulary.
+            idfs = self.computeidf(np.fromiter(self.docfreq.values(), dtype=np.int64, count=len(self.docfreq)))
+            self.idf.update(zip(self.docfreq, idfs.tolist()))
 
             # Average IDF score per token
             self.avgidf = float(np.mean(idfs))

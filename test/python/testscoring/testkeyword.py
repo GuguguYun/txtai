@@ -10,6 +10,8 @@ import unittest
 from multiprocessing.pool import ThreadPool
 from unittest.mock import patch
 
+import numpy as np
+
 from txtai.scoring import Normalize, ScoringFactory, Scoring
 
 
@@ -344,6 +346,33 @@ class TestKeyword(unittest.TestCase):
                             finally:
                                 scoring.close()
                                 fresh.close()
+
+    def testIDFUpsert(self):
+        """
+        Test that upserts recompute every idf weight in the dict shared with the terms index
+        """
+
+        for method in ["bm25", "tfidf"]:
+            with self.subTest(method=method):
+                scoring = ScoringFactory.create({"method": method, "terms": True})
+                try:
+                    shared = scoring.idf
+                    scoring.index(self.data)
+                    scoring.upsert([(len(self.data), "bear lottery bear", None)])
+                    scoring.upsert([(len(self.data) + 1, "iceberg", None)])
+
+                    # Same dict instance as the terms index, with an up to date Python float for every term
+                    self.assertIs(scoring.idf, shared)
+                    self.assertIs(scoring.terms.idf, shared)
+                    self.assertEqual(set(scoring.idf), set(scoring.docfreq))
+                    for term, freq in scoring.docfreq.items():
+                        self.assertIs(type(scoring.idf[term]), float)
+                        self.assertAlmostEqual(scoring.idf[term], float(scoring.computeidf(np.array([freq]))[0]), places=12)
+
+                    self.assertEqual(scoring.avgidf, float(np.mean(list(scoring.idf.values()))))
+                    self.assertEqual(scoring.search("bear", 1)[0][0], len(self.data))
+                finally:
+                    scoring.close()
 
     def testInvalidBM25Parameters(self):
         """
